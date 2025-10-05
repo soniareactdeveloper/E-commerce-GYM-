@@ -72,9 +72,6 @@ const CartDrawer = ({ isOpen, onClose }) => {
             </div>
             <div>
               <h2 className="text-xl font-bold text-gray-900">Your Cart</h2>
-              <p className="text-sm text-gray-500">
-                {itemCount} {itemCount === 1 ? 'item' : 'items'}
-              </p>
             </div>
           </div>
           <button
@@ -184,17 +181,6 @@ const CartDrawer = ({ isOpen, onClose }) => {
                   );
                 })}
               </ul>
-
-              {/* Total Price */}
-              <div className="mt-6 pt-6 border-t border-gray-200">
-                <div className="flex justify-between items-center text-lg sm:text-xl font-bold text-gray-900 mb-2">
-                  <span>Subtotal:</span>
-                  <span>${totalPrice.toFixed(2)}</span>
-                </div>
-                <p className="text-xs sm:text-sm text-gray-500 text-center">
-                  Shipping & taxes calculated at checkout
-                </p>
-              </div>
             </div>
           )}
         </div>
@@ -213,12 +199,6 @@ const CartDrawer = ({ isOpen, onClose }) => {
               className="w-full py-3 sm:py-4 bg-gradient-to-r from-yellow-500 to-yellow-600 text-white rounded-xl font-semibold hover:from-yellow-600 hover:to-yellow-700 transition-all shadow-lg hover:shadow-xl text-sm sm:text-base"
             >
               Secure Checkout - ${totalPrice.toFixed(2)}
-            </button>
-            <button
-              onClick={handleContinueShopping}
-              className="w-full py-3 text-gray-600 hover:text-gray-800 transition-colors text-sm sm:text-base font-medium"
-            >
-              Continue Shopping
             </button>
           </div>
         )}

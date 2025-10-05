@@ -5,7 +5,9 @@ import { cartAPI } from '../../service/api';
 // Fetch cart from backend
 export const fetchCart = createAsyncThunk('cart/fetchCart', async () => {
   const response = await cartAPI.getCart();
-  return response.items || response.data?.items || response;
+  const items = response.items || response.data?.items || response || [];
+  localStorage.setItem('cartItems', JSON.stringify(items));
+  return items;
 });
 
 // Add item to cart
@@ -13,7 +15,9 @@ export const addToCart = createAsyncThunk(
   'cart/addToCart',
   async (cartData) => {
     const response = await cartAPI.addToCart(cartData);
-    return response.items || response.data?.items || response;
+    const items = response.items || response.data?.items || response || [];
+    localStorage.setItem('cartItems', JSON.stringify(items));
+    return items;
   }
 );
 
@@ -21,8 +25,7 @@ export const addToCart = createAsyncThunk(
 export const removeFromCart = createAsyncThunk(
   'cart/removeFromCart',
   async (itemId) => {
-    const response = await cartAPI.removeCartItem(itemId);
-    console.log(response);
+    await cartAPI.removeCartItem(itemId);
     return itemId; // Return the removed item ID
   }
 );
@@ -39,15 +42,16 @@ export const updateCartItem = createAsyncThunk(
 export const cartSlice = createSlice({
   name: 'cart',
   initialState: {
-    items: [],
+    items: JSON.parse(localStorage.getItem('cartItems')) || [], // ✅ load from localStorage
     loading: false,
     error: null,
   },
   reducers: {
     clearCart: (state) => {
       state.items = [];
+      localStorage.removeItem('cartItems');
     },
-    // Add item locally for optimistic updates
+    // Optimistic add
     addItemToCart: (state, action) => {
       const { productId, quantity, product } = action.payload;
       const existingItem = state.items.find(
@@ -61,7 +65,7 @@ export const cartSlice = createSlice({
         existingItem.quantity += quantity;
       } else {
         state.items.push({
-          _id: Date.now().toString(), // Temporary ID
+          _id: Date.now().toString(),
           productId,
           quantity,
           product,
@@ -69,8 +73,11 @@ export const cartSlice = createSlice({
           discountPrice: product?.oldPrice || 0,
         });
       }
+
+      // ✅ persist
+      localStorage.setItem('cartItems', JSON.stringify(state.items));
     },
-    // Remove item locally for optimistic updates
+    // Optimistic remove
     removeItemFromCart: (state, action) => {
       const productId = action.payload;
       state.items = state.items.filter(
@@ -79,6 +86,9 @@ export const cartSlice = createSlice({
           item.productId !== productId &&
           item._id !== productId
       );
+
+      // ✅ persist
+      localStorage.setItem('cartItems', JSON.stringify(state.items));
     },
   },
   extraReducers: (builder) => {
@@ -90,6 +100,7 @@ export const cartSlice = createSlice({
       .addCase(fetchCart.fulfilled, (state, action) => {
         state.items = action.payload;
         state.loading = false;
+        localStorage.setItem('cartItems', JSON.stringify(state.items));
       })
       .addCase(fetchCart.rejected, (state, action) => {
         state.loading = false;
@@ -102,6 +113,7 @@ export const cartSlice = createSlice({
       .addCase(addToCart.fulfilled, (state, action) => {
         state.items = action.payload;
         state.loading = false;
+        localStorage.setItem('cartItems', JSON.stringify(state.items));
       })
       .addCase(addToCart.rejected, (state, action) => {
         state.loading = false;
@@ -115,6 +127,7 @@ export const cartSlice = createSlice({
             item.product?._id !== itemId &&
             item.productId !== itemId
         );
+        localStorage.setItem('cartItems', JSON.stringify(state.items));
       })
       .addCase(updateCartItem.fulfilled, (state, action) => {
         const { itemId, quantity } = action.payload;
@@ -127,36 +140,12 @@ export const cartSlice = createSlice({
         if (item) {
           item.quantity = quantity;
         }
+        localStorage.setItem('cartItems', JSON.stringify(state.items));
       });
   },
 });
 
 export const { clearCart, addItemToCart, removeItemFromCart } =
   cartSlice.actions;
-
-// Selectors
-export const selectCartItems = (state) => state.cart.items;
-export const selectCartLoading = (state) => state.cart.loading;
-export const selectCartError = (state) => state.cart.error;
-export const selectCartQuantity = (state) =>
-  state.cart.items.reduce((total, item) => total + (item.quantity || 1), 0);
-
-export const selectIsInCart = (state, productId) =>
-  state.cart.items.some(
-    (item) =>
-      item.product?._id === productId ||
-      item.productId === productId ||
-      item._id === productId
-  );
-
-export const selectCartItemQuantity = (state, productId) => {
-  const item = state.cart.items.find(
-    (item) =>
-      item.product?._id === productId ||
-      item.productId === productId ||
-      item._id === productId
-  );
-  return item ? item.quantity : 0;
-};
 
 export default cartSlice.reducer;

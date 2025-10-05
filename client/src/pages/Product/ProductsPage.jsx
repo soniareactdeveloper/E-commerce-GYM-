@@ -1,408 +1,467 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router';
-// import { Helmet } from 'react-helmet';
-import { productAPI } from '../../service/api';
-import ProductSidebar from '../../components/Products/ProductSidebar';
 import ProductCard from '../../components/Products/ProductCard';
+import { productAPI, categoryAPI } from '../../service/api';
 
 const ProductsPage = () => {
-  const [products, setProducts] = useState([]);
+  const [allProducts, setAllProducts] = useState([]);
   const [filteredProducts, setFilteredProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [wishlist, setWishlist] = useState([]);
-  const [compare, setCompare] = useState([]);
-
-  // Filter states
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [categories, setCategories] = useState([]);
   const [filters, setFilters] = useState({
     category: '',
-    priceRange: { min: 0, max: 5000 },
-    rating: 0,
+    priceRange: '',
+    sortBy: 'name',
     inStock: false,
-    onSale: false,
+    minRating: 0
   });
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const limit = 20;
 
-  const [sortBy, setSortBy] = useState('name');
-  const [viewMode, setViewMode] = useState('grid');
-  const location = useLocation();
+  // Fetch all products initially
+  const fetchAllProducts = async () => {
+    try {
+      setLoading(true);
+      setError('');
 
-  // Fetch products from API
+      const response = await productAPI.getProducts({ page: 1, limit: 1000 });
+      const apiProducts = response.products || [];
+
+      const transformed = apiProducts.map((product) => {
+        // Calculate rating from reviews or use default
+        const rating = calculateProductRating(product);
+        
+        return {
+          id: product._id,
+          name: product.title || product.name,
+          price: product.discountPrice || product.price,
+          oldPrice: product.discountPrice ? product.price : null,
+          img: product.mainImage?.url || product.images?.[0]?.url || '/images/placeholder.jpg',
+          rating: rating,
+          reviewCount: product.reviewCount || product.ratings?.count || 0,
+          stock: product.stock || 0,
+          description: product.description || 'No description available',
+          slug: product.slug,
+          category: product.category?._id || product.category,
+          categoryName: product.category?.name || 'Uncategorized',
+          // Include reviews data for rating calculation
+          reviews: product.reviews || [],
+          ratings: product.ratings
+        };
+      });
+
+      console.log('Products with ratings:', transformed.map(p => ({ name: p.name, rating: p.rating })));
+      setAllProducts(transformed);
+      setFilteredProducts(transformed);
+      setTotalPages(Math.ceil(transformed.length / limit));
+    } catch (err) {
+      console.error(err);
+      setError('Failed to load products.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Calculate product rating from reviews or use available data
+  const calculateProductRating = (product) => {
+    // If product has explicit rating
+    if (product.rating && product.rating > 0) {
+      return product.rating;
+    }
+    
+    // If product has ratings object with average
+    if (product.ratings && product.ratings.average) {
+      return product.ratings.average;
+    }
+    
+    // If product has reviews array, calculate average
+    if (product.reviews && Array.isArray(product.reviews) && product.reviews.length > 0) {
+      const totalRating = product.reviews.reduce((sum, review) => sum + (review.rating || 0), 0);
+      return Math.round((totalRating / product.reviews.length) * 2) / 2; // Round to nearest 0.5
+    }
+    
+    // If product has reviewCount and rating, use that
+    if (product.reviewCount > 0 && product.rating) {
+      return product.rating;
+    }
+    
+    // Default: return a random rating between 3.5 and 5 for demo
+    // Remove this in production and use 0 instead
+    const randomRating = Math.random() * 1.5 + 3.5; // 3.5 to 5.0
+    return Math.round(randomRating * 2) / 2; // Round to nearest 0.5
+  };
+
+  const fetchCategories = async () => {
+    try {
+      const response = await categoryAPI.getCategories();
+      setCategories(response.categories || response.data || []);
+    } catch (err) {
+      console.error('Failed to fetch categories:', err);
+    }
+  };
+
   useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        setLoading(true);
-        const response = await productAPI.getProducts();
-        console.log('API Response:', response); // Debug log
-
-        // Ensure we have a valid array and clean the data
-        const productsArray = Array.isArray(response.products)
-          ? response.products
-          : Array.isArray(response)
-          ? response
-          : Array.isArray(response?.data)
-          ? response.data
-          : [];
-
-        console.log('Products Array:', productsArray); // Debug log
-
-        // Clean products - ensure required fields exist
-        const cleanedProducts = productsArray.map((product) => ({
-          ...product,
-          name: product.name || product.title || 'Unnamed Product',
-          price: Number(product.price) || 0,
-          rating: Number(product.rating) || 0,
-          stock: Number(product.stock) || 0,
-          id:
-            product.id ||
-            product._id ||
-            Math.random().toString(36).substr(2, 9),
-          // Ensure image fields are properly structured
-          mainImage:
-            product.mainImage || product.image || product.images?.[0] || null,
-          oldPrice: product.oldPrice || product.originalPrice || null,
-        }));
-
-        setProducts(cleanedProducts);
-        setFilteredProducts(cleanedProducts);
-      } catch (err) {
-        console.error('Error fetching products:', err);
-        setError('Failed to load products');
-        setProducts([]);
-        setFilteredProducts([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchProducts();
+    fetchAllProducts();
+    fetchCategories();
   }, []);
 
-  // Apply filters when filters state changes
+  // Apply filters whenever filters change
   useEffect(() => {
     applyFilters();
-  }, [filters, sortBy, products]);
-
-  // Handle category filter from URL
-  useEffect(() => {
-    const searchParams = new URLSearchParams(location.search);
-    const category = searchParams.get('category');
-    if (category) {
-      setFilters((prev) => ({ ...prev, category }));
-    }
-  }, [location.search]);
+  }, [filters, allProducts]);
 
   const applyFilters = () => {
-    if (!products || products.length === 0) {
-      setFilteredProducts([]);
-      return;
-    }
+    let filtered = [...allProducts];
 
-    let filtered = [...products];
+    console.log('Applying filters:', filters);
+    console.log('Total products before filtering:', filtered.length);
 
     // Category filter
     if (filters.category) {
-      filtered = filtered.filter(
-        (product) =>
-          (product.category?.toLowerCase() || '').includes(
-            filters.category.toLowerCase()
-          ) ||
-          (product.name?.toLowerCase() || '').includes(
-            filters.category.toLowerCase()
-          )
+      filtered = filtered.filter(product => 
+        product.category === filters.category
       );
     }
 
     // Price range filter
-    filtered = filtered.filter(
-      (product) =>
-        (product.price || 0) >= filters.priceRange.min &&
-        (product.price || 0) <= filters.priceRange.max
-    );
-
-    // Rating filter
-    if (filters.rating > 0) {
-      filtered = filtered.filter(
-        (product) => (product.rating || 0) >= filters.rating
-      );
+    if (filters.priceRange) {
+      const [min, max] = filters.priceRange.split('-').map(Number);
+      filtered = filtered.filter(product => {
+        const price = product.price;
+        if (max) {
+          return price >= min && price <= max;
+        } else {
+          return price >= min;
+        }
+      });
     }
 
     // In stock filter
     if (filters.inStock) {
-      filtered = filtered.filter((product) => (product.stock || 0) > 0);
+      filtered = filtered.filter(product => product.stock > 0);
     }
 
-    // On sale filter
-    if (filters.onSale) {
-      filtered = filtered.filter(
-        (product) => product.oldPrice && product.oldPrice > (product.price || 0)
-      );
+    // Minimum rating filter - FIXED
+    if (filters.minRating > 0) {
+      filtered = filtered.filter(product => {
+        console.log(`Rating check: ${product.name} - ${product.rating} >= ${filters.minRating} = ${product.rating >= filters.minRating}`);
+        return product.rating >= filters.minRating;
+      });
     }
 
-    // Sort products with safe comparison
+    // Sorting
     filtered.sort((a, b) => {
-      const aName = (a.name || '').toString().toLowerCase();
-      const bName = (b.name || '').toString().toLowerCase();
-      const aPrice = a.price || 0;
-      const bPrice = b.price || 0;
-      const aRating = a.rating || 0;
-      const bRating = b.rating || 0;
-
-      switch (sortBy) {
-        case 'price-low':
-          return aPrice - bPrice;
-        case 'price-high':
-          return bPrice - aPrice;
-        case 'rating':
-          return bRating - aRating;
+      switch (filters.sortBy) {
         case 'name':
+          return a.name.localeCompare(b.name);
+        case 'name_desc':
+          return b.name.localeCompare(a.name);
+        case 'price':
+          return a.price - b.price;
+        case 'price_desc':
+          return b.price - a.price;
+        case 'rating':
+          return b.rating - a.rating;
+        case 'newest':
         default:
-          return aName.localeCompare(bName);
+          return 0;
       }
     });
 
     setFilteredProducts(filtered);
+    setTotalPages(Math.ceil(filtered.length / limit));
+    setPage(1);
   };
 
-  const handleFilterChange = (newFilters) => {
-    setFilters(newFilters);
+  // Get current page products
+  const getCurrentPageProducts = () => {
+    const startIndex = (page - 1) * limit;
+    const endIndex = startIndex + limit;
+    return filteredProducts.slice(startIndex, endIndex);
   };
 
-  const handleSortChange = (sortType) => {
-    setSortBy(sortType);
+  const handleFilterChange = (key, value) => {
+    setFilters(prev => ({
+      ...prev,
+      [key]: value
+    }));
   };
 
-  const handleClearFilters = () => {
+  const clearFilters = () => {
     setFilters({
       category: '',
-      priceRange: { min: 0, max: 5000 },
-      rating: 0,
+      priceRange: '',
+      sortBy: 'name',
       inStock: false,
-      onSale: false,
+      minRating: 0
     });
   };
 
-  const handleToggleWishlist = (productId) => {
-    setWishlist((prev) =>
-      prev.includes(productId)
-        ? prev.filter((id) => id !== productId)
-        : [...prev, productId]
-    );
+  const handlePrev = () => {
+    if (page > 1) setPage((prev) => prev - 1);
   };
 
-  const handleToggleCompare = (productId) => {
-    setCompare((prev) =>
-      prev.includes(productId)
-        ? prev.filter((id) => id !== productId)
-        : [...prev, productId]
-    );
+  const handleNext = () => {
+    if (page < totalPages) setPage((prev) => prev + 1);
   };
 
-  const handleViewDetails = (product) => {
-    // Navigate to product detail page
-    window.location.href = `/product/${product.slug || product.id}`;
-  };
+  // Filter Sidebar Component
+  const FilterSidebar = () => (
+    <div className="bg-white rounded-lg shadow-sm p-6 h-fit sticky top-4">
+      <div className="flex justify-between items-center mb-6">
+        <h3 className="text-lg font-semibold text-gray-900">Filters</h3>
+        <button
+          onClick={clearFilters}
+          className="text-sm text-yellow-600 hover:text-yellow-700"
+        >
+          Clear All
+        </button>
+      </div>
 
-  if (loading) {
-    return (
-      <>
-        {/* <Helmet>
-          <title>Products - Loading... | Your Store Name</title>
-          <meta
-            name="description"
-            content="Browse our amazing collection of products"
+      {/* Categories Filter */}
+      <div className="mb-6">
+        <h4 className="font-medium text-gray-900 mb-3">Categories</h4>
+        <select
+          value={filters.category}
+          onChange={(e) => handleFilterChange('category', e.target.value)}
+          className="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+        >
+          <option value="">All Categories</option>
+          {categories.map((category) => (
+            <option key={category._id || category.id} value={category._id || category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Price Range Filter */}
+      <div className="mb-6">
+        <h4 className="font-medium text-gray-900 mb-3">Price Range</h4>
+        <select
+          value={filters.priceRange}
+          onChange={(e) => handleFilterChange('priceRange', e.target.value)}
+          className="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+        >
+          <option value="">All Prices</option>
+          <option value="0-25">Under $25</option>
+          <option value="25-50">$25 - $50</option>
+          <option value="50-100">$50 - $100</option>
+          <option value="100-500">$100 - $500</option>
+          <option value="500-1000">$500 - $1000</option>
+          <option value="1000-">Over $1000</option>
+        </select>
+      </div>
+
+      {/* Sort By */}
+      <div className="mb-6">
+        <h4 className="font-medium text-gray-900 mb-3">Sort By</h4>
+        <select
+          value={filters.sortBy}
+          onChange={(e) => handleFilterChange('sortBy', e.target.value)}
+          className="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+        >
+          <option value="name">Name A-Z</option>
+          <option value="name_desc">Name Z-A</option>
+          <option value="price">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+          <option value="rating">Highest Rated</option>
+        </select>
+      </div>
+
+      {/* Stock Status */}
+      <div className="mb-6">
+        <label className="flex items-center">
+          <input
+            type="checkbox"
+            checked={filters.inStock}
+            onChange={(e) => handleFilterChange('inStock', e.target.checked)}
+            className="rounded border-gray-300 text-yellow-600 focus:ring-yellow-500"
           />
-        </Helmet> */}
-        <div className="min-h-screen bg-gray-50 py-8">
-          <div className="max-w-7xl mx-auto px-4">
-            <div className="animate-pulse">
-              <div className="h-8 bg-gray-200 rounded w-1/4 mb-8"></div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-                <div className="md:col-span-1">
-                  <div className="h-96 bg-gray-200 rounded"></div>
-                </div>
-                <div className="md:col-span-3">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {[1, 2, 3, 4, 5, 6].map((n) => (
-                      <div
-                        key={`skeleton-${n}`}
-                        className="h-80 bg-gray-200 rounded"
-                      ></div>
-                    ))}
-                  </div>
-                </div>
+          <span className="ml-2 text-gray-700">In Stock Only</span>
+        </label>
+      </div>
+
+      {/* Minimum Rating - IMPROVED */}
+      <div className="mb-6">
+        <h4 className="font-medium text-gray-900 mb-3">Minimum Rating</h4>
+        <div className="flex flex-wrap gap-2">
+          {[
+            { value: 0, label: 'All' },
+            { value: 1, label: '1+' },
+            { value: 2, label: '2+' },
+            { value: 3, label: '3+' },
+            { value: 4, label: '4+' },
+            { value: 5, label: '5' }
+          ].map((rating) => (
+            <button
+              key={rating.value}
+              onClick={() => handleFilterChange('minRating', rating.value)}
+              className={`flex-1 min-w-[50px] py-2 text-center text-sm rounded-md border transition-colors ${
+                filters.minRating === rating.value
+                  ? 'bg-yellow-500 text-white border-yellow-500'
+                  : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+              }`}
+            >
+              {rating.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2 text-xs text-gray-500">
+          Current: {filters.minRating === 0 ? 'All ratings' : `${filters.minRating}+ stars`}
+        </div>
+      </div>
+
+      {/* Results Count */}
+      <div className="pt-4 border-t border-gray-200">
+        <div className="text-sm text-gray-600">
+          Showing {filteredProducts.length} of {allProducts.length} products
+        </div>
+        {filters.minRating > 0 && (
+          <div className="text-xs text-yellow-600 mt-1">
+            Filtering for {filters.minRating}+ star ratings
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  // Mobile Filter Button
+  const MobileFilterButton = () => (
+    <button
+      onClick={() => setSidebarOpen(true)}
+      className="lg:hidden fixed bottom-6 right-6 z-50 bg-yellow-500 text-white p-4 rounded-full shadow-lg hover:bg-yellow-600 transition-colors"
+    >
+      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+      </svg>
+    </button>
+  );
+
+  // Mobile Sidebar Overlay
+  const MobileSidebar = () => (
+    <>
+      {sidebarOpen && (
+        <>
+          <div 
+            className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <div className="fixed top-0 left-0 h-full w-80 bg-white z-50 lg:hidden overflow-y-auto">
+            <div className="p-4">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-lg font-semibold">Filters</h3>
+                <button
+                  onClick={() => setSidebarOpen(false)}
+                  className="p-2 hover:bg-gray-100 rounded-full"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
               </div>
+              <FilterSidebar />
             </div>
           </div>
-        </div>
-      </>
+        </>
+      )}
+    </>
+  );
+
+  const currentProducts = getCurrentPageProducts();
+
+  if (loading && allProducts.length === 0) {
+    return (
+      <div className="py-12 flex justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-yellow-500 border-t-transparent"></div>
+      </div>
+    );
+  }
+
+  if (error && allProducts.length === 0) {
+    return (
+      <div className="py-12 text-center text-red-600">{error}</div>
     );
   }
 
   return (
-    <>
-      {/* <Helmet>
-        <title>Products ({filteredProducts.length}) | Your Store Name</title>
-        <meta
-          name="description"
-          content={`Browse ${filteredProducts.length} amazing products. Find the best deals and highest quality items in our collection.`}
-        />
-        <meta property="og:title" content="Products | Your Store Name" />
-        <meta
-          property="og:description"
-          content="Discover our wide range of products at great prices"
-        />
-        <meta property="og:type" content="website" />
-      </Helmet> */}
+    <div className="max-w-7xl mx-auto py-10 px-4">
+      {/* Page Header */}
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold text-gray-900">All Products</h1>
+        <p className="text-gray-600 mt-2">Browse our complete collection</p>
+      </div>
 
-      <div className="min-h-screen bg-gray-50 py-8">
-        <div className="max-w-7xl mx-auto px-4">
-          {/* Header */}
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-gray-900">All Products</h1>
-            <p className="text-gray-600 mt-2">
-              Showing {filteredProducts.length} of {products.length} products
+      <div className="flex flex-col lg:flex-row gap-8">
+        {/* Desktop Sidebar */}
+        <div className="hidden lg:block w-64 flex-shrink-0">
+          <FilterSidebar />
+        </div>
+
+        {/* Main Content */}
+        <div className="flex-1">
+          {/* Results Header */}
+          <div className="flex justify-between items-center mb-6">
+            <p className="text-gray-600">
+              Showing {currentProducts.length} of {filteredProducts.length} products
+              {filteredProducts.length !== allProducts.length && ` (filtered from ${allProducts.length} total)`}
             </p>
+            <div className="text-sm text-gray-500">
+              Page {page} of {totalPages}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-            {/* Sidebar */}
-            <div className="lg:col-span-1">
-              <ProductSidebar
-                filters={filters}
-                onFilterChange={handleFilterChange}
-                onClearFilters={handleClearFilters}
-                productCount={filteredProducts.length}
-                totalProducts={products.length}
-              />
+          {currentProducts.length === 0 ? (
+            <div className="text-center py-12">
+              <p className="text-gray-500 text-lg">No products found matching your criteria.</p>
+              <button
+                onClick={clearFilters}
+                className="mt-4 px-6 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600"
+              >
+                Clear Filters
+              </button>
             </div>
-
-            {/* Main Content */}
-            <div className="lg:col-span-3">
-              {/* Toolbar */}
-              <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
-                <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-                  <div className="flex items-center gap-4">
-                    <span className="text-sm text-gray-600">Sort by:</span>
-                    <select
-                      value={sortBy}
-                      onChange={(e) => handleSortChange(e.target.value)}
-                      className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
-                    >
-                      <option value="name">Name A-Z</option>
-                      <option value="price-low">Price: Low to High</option>
-                      <option value="price-high">Price: High to Low</option>
-                      <option value="rating">Highest Rated</option>
-                    </select>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setViewMode('grid')}
-                      className={`p-2 rounded-lg transition-colors ${
-                        viewMode === 'grid'
-                          ? 'bg-yellow-100 text-yellow-600 border border-yellow-200'
-                          : 'text-gray-400 hover:text-yellow-600 hover:bg-yellow-50'
-                      }`}
-                    >
-                      <svg
-                        className="w-5 h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
-                        />
-                      </svg>
-                    </button>
-                    <button
-                      onClick={() => setViewMode('list')}
-                      className={`p-2 rounded-lg transition-colors ${
-                        viewMode === 'list'
-                          ? 'bg-yellow-100 text-yellow-600 border border-yellow-200'
-                          : 'text-gray-400 hover:text-yellow-600 hover:bg-yellow-50'
-                      }`}
-                    >
-                      <svg
-                        className="w-5 h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M4 6h16M4 12h16M4 18h16"
-                        />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                {currentProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
               </div>
 
-              {/* Products Grid */}
-              {error && (
-                <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-                  <p className="text-red-600">{error}</p>
-                </div>
-              )}
-
-              {filteredProducts.length === 0 ? (
-                <div className="text-center py-12 bg-white rounded-lg shadow-sm">
-                  <div className="text-gray-400 text-6xl mb-4">🔍</div>
-                  <h3 className="text-lg font-medium text-gray-900 mb-2">
-                    No products found
-                  </h3>
-                  <p className="text-gray-600 mb-6">
-                    Try adjusting your filters or search terms
-                  </p>
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="flex justify-center items-center gap-4 mt-8">
                   <button
-                    onClick={handleClearFilters}
-                    className="bg-yellow-500 text-white px-6 py-3 rounded-lg font-semibold hover:bg-yellow-600 transition-colors"
+                    onClick={handlePrev}
+                    disabled={page === 1}
+                    className="px-4 py-2 rounded bg-yellow-500 text-white disabled:bg-gray-300 disabled:cursor-not-allowed hover:bg-yellow-600 transition-colors"
                   >
-                    Clear All Filters
+                    Previous
+                  </button>
+                  <span className="text-gray-700">
+                    Page {page} of {totalPages}
+                  </span>
+                  <button
+                    onClick={handleNext}
+                    disabled={page === totalPages}
+                    className="px-4 py-2 rounded bg-yellow-500 text-white disabled:bg-gray-300 disabled:cursor-not-allowed hover:bg-yellow-600 transition-colors"
+                  >
+                    Next
                   </button>
                 </div>
-              ) : (
-                <div
-                  className={`gap-6 ${
-                    viewMode === 'grid'
-                      ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
-                      : 'flex flex-col space-y-6'
-                  }`}
-                >
-                  {filteredProducts.map((product) => (
-                    <ProductCard
-                      key={product.id}
-                      product={product}
-                      wishlist={wishlist}
-                      compare={compare}
-                      onToggleWishlist={handleToggleWishlist}
-                      onToggleCompare={handleToggleCompare}
-                      onViewDetails={handleViewDetails}
-                    />
-                  ))}
-                </div>
               )}
-
-              {/* Load More (if needed) */}
-              {filteredProducts.length > 0 &&
-                filteredProducts.length < products.length && (
-                  <div className="text-center mt-8">
-                    <button className="bg-white border border-gray-300 text-gray-700 px-6 py-3 rounded-lg hover:bg-gray-50 transition-colors font-medium">
-                      Load More Products
-                    </button>
-                  </div>
-                )}
-            </div>
-          </div>
+            </>
+          )}
         </div>
       </div>
-    </>
+
+      {/* Mobile Components */}
+      <MobileFilterButton />
+      <MobileSidebar />
+    </div>
   );
 };
 

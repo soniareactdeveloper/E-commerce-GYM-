@@ -4,7 +4,8 @@ const cors = require('cors');
 const dbConnect = require('./config/dbConnect');
 
 const path = require('path');
-const { default: router } = require('./routes');
+const router = require('./routes');
+
 
 const app = express();
 app.use(express.urlencoded({ extended: true }));

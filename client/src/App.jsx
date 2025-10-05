@@ -1,47 +1,50 @@
-import { Route, Routes } from 'react-router';
-import './App.css';
-import { ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
+import { Route, Routes } from "react-router";
+import "./App.css";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 
 // Public pages
-import Home from './pages/Home';
-import About from './pages/About';
-import NotFound from './pages/NotFound';
+import Home from "./pages/Home";
+import About from "./pages/About";
+import NotFound from "./pages/NotFound";
 
 // Auth pages
-import AuthLayout from './layouts/AuthLayout';
-import MainLayout from './layouts/MainLayout';
-import AuthPage from './pages/AuthPage';
-import ResetPassword from './pages/ResetPassword';
-import ForgotPassword from './pages/ForgetPassword';
-import TrackOrder from './pages/TrackOrder';
-import VerifyOtp from './pages/Verify-otp';
-import AdminLayout from './layouts/AdminLayout';
-import Dashboard from './pages/Admin/Dashboard';
-import EditProduct from './pages/Admin/EditProduct';
-import ManageOrders from './pages/Admin/ManageOrders';
-import ManageUsers from './pages/Admin/ManageUsers';
-import ManageCategories from './pages/Admin/ManageCategories';
-import ManageProducts from './pages/Admin/ManageProducts';
-import CreateProduct from './pages/Admin/AddProduct';
-import AddCategory from './pages/Admin/AddCategory';
-import EditCategory from './pages/Admin/EditCategory';
-import Profile from './pages/Users/Profile';
-import Orders from './pages/Users/Orders';
-import WishList from './pages/Users/WishList';
-import UserLayout from './layouts/UserLayout';
-import EditOrder from './pages/Admin/EditOrder';
-import ViewOrder from './pages/Admin/OrderDetails';
-import ProductDescription from './components/Products/ProductDescription';
-import CartPage from './pages/Product/Cart';
-import { useDispatch } from 'react-redux';
-import { useEffect } from 'react';
-import { fetchCart } from './store/slices/cartSlice';
-import Checkout from './pages/Product/CheckOut';
-import ProductsPage from './pages/Product/ProductsPage';
-import OrderConfirmation from './pages/Product/OrderConfirmation';
-import Compare from './components/Compare/Compare';
-import Wishlist from './pages/Product/Wishlist';
+import AuthLayout from "./layouts/AuthLayout";
+import MainLayout from "./layouts/MainLayout";
+import AuthPage from "./pages/AuthPage";
+import ResetPassword from "./pages/ResetPassword";
+import ForgotPassword from "./pages/ForgetPassword";
+import TrackOrder from "./pages/TrackOrder";
+import VerifyOtp from "./pages/Verify-otp";
+import AdminLayout from "./layouts/AdminLayout";
+import Dashboard from "./pages/Admin/Dashboard";
+import EditProduct from "./pages/Admin/EditProduct";
+import ManageOrders from "./pages/Admin/ManageOrders";
+import ManageUsers from "./pages/Admin/ManageUsers";
+import ManageCategories from "./pages/Admin/ManageCategories";
+import ManageProducts from "./pages/Admin/ManageProducts";
+import CreateProduct from "./pages/Admin/AddProduct";
+import AddCategory from "./pages/Admin/AddCategory";
+import EditCategory from "./pages/Admin/EditCategory";
+import Profile from "./pages/Users/Profile";
+import Orders from "./pages/Users/Orders";
+import WishList from "./pages/Users/WishList";
+import UserLayout from "./layouts/UserLayout";
+import EditOrder from "./pages/Admin/EditOrder";
+import ViewOrder from "./pages/Admin/OrderDetails";
+import ProductDescription from "./components/Products/ProductDescription";
+import CartPage from "./pages/Product/Cart";
+import { useDispatch } from "react-redux";
+import { useEffect } from "react";
+import { fetchCart } from "./store/slices/cartSlice";
+import Checkout from "./pages/Product/CheckOut";
+import ProductsPage from "./pages/Product/ProductsPage";
+import OrderConfirmation from "./pages/Product/OrderConfirmation";
+import Compare from "./components/Compare/Compare";
+import Wishlist from "./pages/Product/Wishlist";
+import EllipticalCategoryMenu from "./components/Home/EllipticalCategoryMenu";
+import EllipticalCategoryPage from "./components/Home/EllipticalCategoryPage";
+import EllipticalExplorePage from "./components/Home/EllipticalExplorePage";
 
 function App() {
   const dispatch = useDispatch();
@@ -66,6 +69,15 @@ function App() {
           />
           <Route path="products" element={<ProductsPage />} />
           <Route path="compare" element={<Compare />} />
+          <Route path="/ellipticals" element={<EllipticalCategoryMenu />} />
+          <Route
+            path="/ellipticals/:categorySlug"
+            element={<EllipticalCategoryPage />}
+          />
+          <Route
+            path="/ellipticals/explore/:optionSlug"
+            element={<EllipticalExplorePage />}
+          />
 
           {/* <Route path="categories/:id" element={<CategoryProducts />} />
           <Route path="search" element={<Search />} /> */}
